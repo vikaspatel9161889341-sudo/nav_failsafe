@@ -1,0 +1,194 @@
+# =================================================================
+# Nav2 Parameters for GPS-Denied Quadcopter Navigation
+# Engineer 4 — SmacPlannerHybrid + STVL costmap (octomap-fed)
+# Frame names match MAVROS's actual NED-convention TF tree:
+#   map, map, base_link  (confirmed via tf2_monitor)
+# =================================================================
+
+planner_server:
+  ros__parameters:
+    use_sim_time: True
+    expected_planner_frequency: 5.0
+    planner_plugins: ["GridBased"]
+    GridBased:
+      plugin: "nav2_smac_planner/SmacPlannerHybrid"
+      tolerance: 0.5                 # meters, goal acceptance radius
+      downsample_costmap: false
+      allow_unknown: false           # CRITICAL: never plans through unseen space
+                                      # this is what makes the "4m known / 10m target" case safe
+      max_iterations: 1000000
+      max_on_approach_iterations: 1000
+      max_planning_time: 5.0
+      angle_quantization_bins: 64
+      minimum_turning_radius: 0.0     # 0 = omnidirectional (quadcopter)
+      cost_travel_multiplier: 2.0
+      retrospective_penalty: 0.015
+      analytic_expansion_ratio: 3.5
+      analytic_expansion_max_length: 3.0
+      lattice_filepath: ""
+
+controller_server:
+  ros__parameters:
+    use_sim_time: True
+    controller_frequency: 10.0
+    min_x_velocity_threshold: 0.05
+    min_y_velocity_threshold: 0.05
+    min_theta_velocity_threshold: 0.05
+    progress_checker_plugins: ["progress_checker"]
+    goal_checker_plugins: ["goal_checker"]
+    controller_plugins: ["FollowPath"]
+
+    progress_checker:
+      plugin: "nav2_controller::SimpleProgressChecker"
+      required_movement_radius: 0.3
+      movement_time_allowance: 10.0
+
+    goal_checker:
+      plugin: "nav2_controller::SimpleGoalChecker"
+      xy_goal_tolerance: 0.5
+      yaw_goal_tolerance: 0.3
+      stateful: true
+
+    FollowPath:
+      plugin: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
+      desired_linear_vel: 1.0          # m/s, tune to your drone's safe cruise speed
+      lookahead_dist: 1.5
+      min_lookahead_dist: 0.5
+      max_lookahead_dist: 3.0
+      max_angular_accel: 1.0
+      use_velocity_scaled_lookahead_dist: true
+      min_approach_linear_velocity: 0.2
+      use_regulated_linear_velocity_scaling: true
+      use_cost_regulated_linear_velocity_scaling: false
+      regulated_linear_scaling_min_radius: 0.9
+      regulated_linear_scaling_min_speed: 0.25
+
+# =================================================================
+# GLOBAL COSTMAP: full known map so far, STVL ingests octomap here
+# =================================================================
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      use_sim_time: True
+      update_frequency: 2.0
+      publish_frequency: 2.0
+      global_frame: map
+      robot_base_frame: base_link
+      rolling_window: false            # global costmap = static, full known area accumulated so far
+      track_unknown_space: true        # REQUIRED: distinguishes "unknown" from "free"
+      width: 50
+      height: 50
+      resolution: 0.10
+      plugins: ["stvl_layer"]
+
+      stvl_layer:
+        plugin: "spatio_temporal_voxel_layer/SpatioTemporalVoxelLayer"
+        enabled: true
+        voxel_decay: 15.0               # seconds; how long a voxel is remembered after leaving FOV
+        decay_model: 0                  # 0 = linear decay
+        voxel_size: 0.10
+        track_unknown_space: true
+        mark_threshold: 0
+        update_footprint_enabled: false
+        combination_method: 1
+        origin_z: 0.0
+        publish_voxel_map: true
+        transform_tolerance: 0.2
+        mapping_mode: false
+        map_save_duration: 60.0
+        observation_sources: octomap_source
+        octomap_source:
+          data_type: PointCloud2
+          topic: /octomap_point_cloud_centers   # Engineer 3's octomap_server publishes this
+          marking: true
+          clearing: true
+          obstacle_range: 4.0           # matches current ~4m sensor range
+          raytrace_range: 5.0
+          min_obstacle_height: 0.0
+          max_obstacle_height: 3.0
+          expected_update_rate: 0.0
+          observation_persistence: 0.0
+          inf_is_valid: false
+          clear_after_reading: true
+          voxel_filter: true
+
+# =================================================================
+# LOCAL COSTMAP: rolling window near drone, used for immediate avoidance
+# =================================================================
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: True
+      update_frequency: 5.0
+      publish_frequency: 5.0
+      global_frame: map
+      robot_base_frame: base_link
+      rolling_window: true
+      width: 8                          # meters, centered on drone
+      height: 8
+      resolution: 0.10
+      track_unknown_space: true
+      plugins: ["stvl_layer"]
+
+      stvl_layer:
+        plugin: "spatio_temporal_voxel_layer/SpatioTemporalVoxelLayer"
+        enabled: true
+        voxel_decay: 5.0
+        decay_model: 0
+        voxel_size: 0.10
+        track_unknown_space: true
+        mark_threshold: 0
+        update_footprint_enabled: false
+        combination_method: 1
+        origin_z: 0.0
+        publish_voxel_map: true
+        transform_tolerance: 0.2
+        mapping_mode: false
+        map_save_duration: 60.0
+        observation_sources: octomap_source
+        octomap_source:
+          data_type: PointCloud2
+          topic: /octomap_point_cloud_centers
+          marking: true
+          clearing: true
+          obstacle_range: 4.0
+          raytrace_range: 5.0
+          min_obstacle_height: 0.0
+          max_obstacle_height: 3.0
+          expected_update_rate: 0.0
+          observation_persistence: 0.0
+          inf_is_valid: false
+          clear_after_reading: true
+          voxel_filter: true
+
+bt_navigator:
+  ros__parameters:
+    use_sim_time: True
+    global_frame: map
+    robot_base_frame: base_link
+    transform_tolerance: 0.3
+    default_nav_to_pose_bt_xml: "navigate_to_pose_w_replanning_and_recovery.xml"
+    # This default Nav2 BT already retries/replans automatically as the costmap grows —
+    # exactly the behavior needed for the "4m known, 10m target" case.
+    # NOTE: no custom plugin_lib_names here. The old battery_emergency_condition_plugin
+    # reference has been removed — battery failsafe logic now lives entirely in
+    # mission_commander.cpp, which cancels the Nav2 goal and triggers PX4 AUTO.RTL directly.
+
+behavior_server:
+  ros__parameters:
+    use_sim_time: True
+    local_costmap_topic: local_costmap/costmap_raw
+    global_costmap_topic: global_costmap/costmap_raw
+    local_footprint_topic: local_costmap/published_footprint
+    global_footprint_topic: global_costmap/published_footprint
+    cycle_frequency: 10.0
+    behavior_plugins: ["spin", "backup", "wait"]
+    spin:
+      plugin: "nav2_behaviors/Spin"
+    backup:
+      plugin: "nav2_behaviors/BackUp"
+    wait:
+      plugin: "nav2_behaviors/Wait"
+    transform_tolerance: 0.3
+    global_frame: map
+    robot_base_frame: base_link

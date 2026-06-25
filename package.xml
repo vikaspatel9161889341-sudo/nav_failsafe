@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>nav_failsafe</name>
+  <version>1.1.0</version>
+  <description>
+    Navigation and Failsafe package for a GPS-denied autonomous quadcopter.
+    Handles: arm, takeoff, Nav2-based navigation (respects partial/known costmap),
+    10Hz watchdog loop covering (1) battery failsafe using a maze-aware return-path
+    multiplier, (2) stale pose detection (emergency land if position data goes
+    silent), and (3) stale costmap detection (emergency land if obstacle data
+    goes silent), plus PX4 native RTL (AUTO.RTL) trigger via MAVROS.
+  </description>
+  <maintainer email="vikas@ubuntu.com">vikas</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>rclcpp_action</depend>
+  <depend>nav2_msgs</depend>
+  <depend>mavros_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>std_srvs</depend>
+
+  <exec_depend>navigation2</exec_depend>
+  <exec_depend>nav2_bringup</exec_depend>
+  <exec_depend>spatio_temporal_voxel_layer</exec_depend>
+  <exec_depend>mavros</exec_depend>
+  <exec_depend>mavros_extras</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
